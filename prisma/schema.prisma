@@ -1,0 +1,119 @@
+// Prisma schema for the grad school salary transparency platform.
+//
+// NOTE: This is the schema-of-record for the eventual Postgres-backed
+// implementation. The app currently runs against the in-memory mock data
+// layer in `src/lib/data/` (see salaries.ts / schools.ts) because
+// DATABASE_URL is not configured in this environment. The shapes returned
+// by that mock layer mirror these models so the swap is mostly a matter of
+// replacing the function bodies with Prisma client calls.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum DegreeType {
+  MBA
+  MS
+  MENG
+  PHD
+  MD
+  JD
+  MPA
+  MPH
+  MFA
+  LLM
+  OTHER
+}
+
+enum SubmissionStatus {
+  PENDING
+  APPROVED
+  FLAGGED
+  REJECTED
+}
+
+model School {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  city      String?
+  state     String?
+  country   String   @default("USA")
+  createdAt DateTime @default(now())
+
+  salaries SalaryEntry[]
+
+  @@index([name])
+}
+
+model FieldOfStudy {
+  id   String @id @default(cuid())
+  name String @unique
+  slug String @unique
+
+  salaries SalaryEntry[]
+}
+
+model Industry {
+  id   String @id @default(cuid())
+  name String @unique
+  slug String @unique
+
+  salaries SalaryEntry[]
+}
+
+model SalaryEntry {
+  id String @id @default(cuid())
+
+  // Education
+  schoolId       String
+  school         School        @relation(fields: [schoolId], references: [id])
+  degreeType     DegreeType
+  fieldOfStudyId String?
+  fieldOfStudy   FieldOfStudy? @relation(fields: [fieldOfStudyId], references: [id])
+  programName    String? // free-text override, e.g. "Full-Time MBA"
+  graduationYear Int
+
+  // Job
+  jobTitle        String
+  companyName     String
+  industryId      String?
+  industry        Industry? @relation(fields: [industryId], references: [id])
+  yearsExperience Int       @default(0)
+  locationCity    String
+  locationState   String?
+  locationCountry String    @default("USA")
+
+  // Compensation (annual, whole USD)
+  baseSalary      Int
+  totalComp       Int
+  signingBonus    Int?
+  relocationBonus Int?
+  annualBonus     Int?
+  equityValue     Int?
+
+  // Verification / anonymity
+  isAnonymous   Boolean @default(true)
+  verifiedEmail String?
+  emailDomain   String?
+  isEduVerified Boolean @default(false)
+
+  // Moderation
+  status         SubmissionStatus @default(PENDING)
+  moderationNote String?
+
+  // Metadata
+  ipHash    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([schoolId, degreeType, graduationYear])
+  @@index([status])
+  @@index([industryId])
+}
